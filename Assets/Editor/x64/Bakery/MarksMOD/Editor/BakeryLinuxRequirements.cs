@@ -561,8 +561,12 @@ public static class BakeryLinuxRequirements
         }
         else if (!IsSupportedBakeryVersion(version))
         {
-            Add(list, "Bakery version", BakeryCheckStatus.Fail,
-                "found v" + version + "; MarksMOD patches the Bakery v" + SupportedBakeryVersion + " source");
+            bool patched = BakeryLinuxPatcher.IsPatched;
+            Add(list, "Bakery version", BakeryCheckStatus.Warn,
+                "found v" + version + (patched
+                    ? "; patched, and the Linux patch rules matched this source"
+                    : "; MarksMOD is tested with v" + SupportedBakeryVersion +
+                      " and verifies the patch rules before changing anything"));
         }
         else
         {

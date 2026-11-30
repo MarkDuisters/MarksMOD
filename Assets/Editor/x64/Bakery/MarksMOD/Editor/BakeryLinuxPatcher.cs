@@ -8,7 +8,7 @@ using UnityEngine;
 
 public static class BakeryLinuxPatcher
 {
-    public const int PatchVersion = 18;
+    public const int PatchVersion = 19;
 
     static readonly string[] Targets =
     {
@@ -75,6 +75,92 @@ public static class BakeryLinuxPatcher
         }
     }
 
+    [InitializeOnLoadMethod]
+    static void RegisterUpdateHook()
+    {
+        BakeryUpdateHost.StagePatcher = PatchStagedTree;
+    }
+
+    // Patches a downloaded Bakery tree before it is merged into the project. Missing targets are
+    // skipped on purpose: a target that is not in the update keeps its already patched copy in the
+    // project. Any rule that no longer matches upstream code is reported as an error.
+    static List<string> PatchStagedTree(string scriptsDirectory, string backupDirectory)
+    {
+        var errors = new List<string>();
+        NormalizeAsmdefTemplate(scriptsDirectory);
+
+        foreach (var name in Targets)
+        {
+            string path = Path.Combine(scriptsDirectory, name);
+            if (!File.Exists(path)) continue;
+
+            string original;
+            try
+            {
+                original = File.ReadAllText(path);
+            }
+            catch (Exception e)
+            {
+                errors.Add(name + ": " + e.Message);
+                continue;
+            }
+
+            if (BakeryLinuxPatchRules.IsFilePatched(name, original)) continue;
+
+            var file = new BakeryLinuxPatchFile(name, original);
+            try
+            {
+                BakeryLinuxPatchRules.Apply(name, file);
+            }
+            catch (Exception e)
+            {
+                errors.Add(name + ": " + e.Message);
+                continue;
+            }
+
+            if (file.Errors.Count > 0)
+            {
+                foreach (var error in file.Errors) errors.Add(name + ": " + error);
+                continue;
+            }
+
+            if (file.Text == original) continue;
+
+            try
+            {
+                Directory.CreateDirectory(backupDirectory);
+                string backup = Path.Combine(backupDirectory, name + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bak");
+                File.Copy(path, backup, true);
+                File.WriteAllText(path, file.Text, new UTF8Encoding(false));
+            }
+            catch (Exception e)
+            {
+                errors.Add(name + ": " + e.Message);
+            }
+        }
+
+        return errors.Count > 0 ? errors : null;
+    }
+
+    // Bakery ships BakeryEditorAssembly_asmdef.txt and copies it over BakeryEditorAssembly.asmdef
+    // from ftDefine on editor load. Doing that here means Unity compiles the modern asmdef (with
+    // MarksMOD.Core in it) on the first reload instead of compiling a stale one first.
+    public static void NormalizeAsmdefTemplate(string scriptsDirectory)
+    {
+        try
+        {
+            string template = Path.Combine(scriptsDirectory, "BakeryEditorAssembly_asmdef.txt");
+            if (!File.Exists(template)) return;
+
+            string target = Path.Combine(scriptsDirectory, "BakeryEditorAssembly.asmdef");
+            File.Copy(template, target, true);
+            File.Delete(template);
+        }
+        catch
+        {
+        }
+    }
+
     public static PatchResult Apply()
     {
         return ApplyTo(ScriptsDirectory, BackupDirectory);
@@ -88,6 +174,8 @@ public static class BakeryLinuxPatcher
             result.Errors.Add("Bakery scripts directory not found: " + scriptsDirectory);
             return result;
         }
+
+        NormalizeAsmdefTemplate(scriptsDirectory);
 
         var pending = new List<KeyValuePair<string, string>>();
 

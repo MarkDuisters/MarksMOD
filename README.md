@@ -11,7 +11,7 @@ MarksMOD is a Linux/Wine compatibility layer for an existing Bakery installation
 - Wine (tested with wine-11.19) and winetricks, installed through your distribution's package manager.
 - glibc, libstdc++ and liblz4 compatible with the shipped plugin shims. `PATCH!` reports the exact glibc requirement of the binaries.
 - `/bin/bash`, `python3`, `flock`, `curl` or `wget`, and `tar` for the setup/probe scripts.
-- Bakery v1.985 installed in your Unity project before merging MarksMOD. The patcher is source-anchored to this version; other Bakery versions report missing files or patch anchors. See the [MarksMOD README](https://github.com/MarkDuisters/MarksMOD?tab=readme-ov-file) for details.
+- Bakery installed in your Unity project before merging MarksMOD. MarksMOD is tested with v1.985. A different Bakery version only produces a warning: every patch rule is checked against the installed sources before anything is changed, and sources that no longer match are refused instead of half-patched. In-editor updates use the same check. See the [MarksMOD README](https://github.com/MarkDuisters/MarksMOD?tab=readme-ov-file) for details.
 
 ### Native shim glibc compatibility
 
@@ -59,7 +59,7 @@ Two-level LOD groups are tested. Very large meshes and the 32-bit index guard ar
 ## Known limitations
 
 - The `TEMP` environment variable must point to a path that contains only ASCII characters. Non-ASCII `TEMP` paths fail inside the vendor `uvGBufferGen` scene loader. Output paths may contain non-ASCII characters.
-- The in-editor Bakery updater (`ExtractZIP`) is not implemented.
+- The in-editor Bakery updater works through MarksMOD: the downloaded patch is unzipped in managed code, patched in a staging cache, and only merged when every Linux patch rule still matches. An update that changes the patched Bakery files is refused with your current version left intact, so it needs a matching MarksMOD release instead.
 - OptiX 5 and OptiX 6 denoiser selections are mapped to OptiX 7 on Linux because the legacy denoisers are not supported by the Wine bridge. OptiX 7, OIDN v1 and OIDN v2 run through their normal backends.
 - ECS, terrain, skinned meshes, APV and probe-SH directional mode have no test fixtures and are not claimed as supported.
 - The assembled-prefab example is not bakeable by design; bake prefab assets through Bakery's prefab workflow instead.

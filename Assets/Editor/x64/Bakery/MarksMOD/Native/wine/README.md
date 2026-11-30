@@ -191,7 +191,8 @@ build script and the prebuilt binary; there is no CI build.
   paths are covered. The legacy `uvrepack` alias remains unverified.
 - **`halffloat2vb`/`halffloat2vbm` are implemented** and covered by vertex-lightmap and volume
   tests.
-- **`ExtractZIP`** (the updater) is unimplemented and now returns an error.
+- **`ExtractZIP`** (the updater) is handled in managed code (`BakeryZip` + `BakeryUpdateHost`),
+  not through this host. The export remains in the glue as an ABI shim for older patched scripts.
 - **OptiX 5/6 denoiser selections** are mapped to OptiX 7 on Linux. OptiX 7, OIDN v1 and
   OIDN v2 are supported.
 - The bridge is covered by end-to-end bakes, including Bakery xatlas packing/unwrapping and denoisers.
