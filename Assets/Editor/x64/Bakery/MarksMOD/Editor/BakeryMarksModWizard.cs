@@ -170,6 +170,7 @@ public class BakeryMarksModWizard : EditorWindow
         if (GUILayout.Button("Re-check")) Recheck();
         if (GUILayout.Button("Test Bridge")) BakeryLinuxProbeRunner.Start("--ping");
         if (GUILayout.Button("Open Log")) OpenLog();
+        if (GUILayout.Button("Re-apply patches")) ReapplyPatches();
         if (GUILayout.Button("Restore Bakery")) RestoreBakery();
         EditorGUILayout.EndHorizontal();
 
@@ -212,6 +213,17 @@ public class BakeryMarksModWizard : EditorWindow
 
     static void PatchBakery()
     {
+        Report(BakeryLinuxPatcher.Apply(), "Bakery patched. Unity will recompile the scripts.");
+    }
+
+    static void ReapplyPatches()
+    {
+        if (BakeryLinuxPatcher.IsPatched)
+        {
+            EditorUtility.DisplayDialog("Bakery / MarksMOD", "Bakery is already patched.", "OK");
+            return;
+        }
+
         Report(BakeryLinuxPatcher.Apply(), "Bakery patched. Unity will recompile the scripts.");
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.RegularExpressions;
 
 public class BakeryLinuxPatchFile
@@ -119,10 +120,11 @@ public static class BakeryLinuxPatchRules
     {
         switch (fileName)
         {
-            case "BakeryEditorAssembly.asmdef": return text.IndexOf("MarksMOD.Core", StringComparison.Ordinal) >= 0;
+            case "BakeryEditorAssembly.asmdef": return IsAssemblyPatched(text);
             case "ftConvertSH.cs": return text.IndexOf("BakeryProcess.RunLocalProcess", StringComparison.Ordinal) >= 0;
             case "ftDetectSettings.cs": return text.IndexOf("BakeryProcess.RunLocalProcess", StringComparison.Ordinal) >= 0;
-            case "ftUpdater.cs": return text.IndexOf("BakeryProcess.ExtractZIP", StringComparison.Ordinal) >= 0;
+            case "ftUpdater.cs": return text.IndexOf("BakeryZip.Extract", StringComparison.Ordinal) >= 0 &&
+                text.IndexOf("BakeryUpdateHost.TryApply", StringComparison.Ordinal) >= 0;
             case "ftBuildGraphics.cs": return text.IndexOf("BakeryProgress.Show", StringComparison.Ordinal) >= 0 &&
                 text.IndexOf("AddTempPinnedHandle", StringComparison.Ordinal) >= 0 &&
                 text.IndexOf("MoveObjectToAtlasGroup", StringComparison.Ordinal) >= 0 &&
@@ -159,10 +161,67 @@ public static class BakeryLinuxPatchRules
         }
     }
 
+    // Bakery's editor asmdef changes shape between releases (name references, GUID references,
+    // BakeryAPV added or dropped), so the reference is inserted into the array instead of being
+    // anchored to a neighbouring entry.
     static void PatchAssembly(BakeryLinuxPatchFile f)
     {
-        if (f.Text.IndexOf("MarksMOD.Core", StringComparison.Ordinal) >= 0) return;
-        f.Replace("\"BakeryAPV\"", "\"BakeryAPV\"," + f.NewLine + "        \"MarksMOD.Core\"");
+        if (IsAssemblyPatched(f.Text)) return;
+
+        string reference = "\"MarksMOD.Core\"";
+        if (f.Text.IndexOf("\"GUID:", StringComparison.Ordinal) >= 0)
+        {
+            string guid = MarksModCoreGuid();
+            if (!string.IsNullOrEmpty(guid)) reference = "\"GUID:" + guid + "\"";
+        }
+
+        var match = Regex.Match(f.Text, "\"references\"\\s*:\\s*\\[");
+        if (match.Success)
+        {
+            int at = match.Index + match.Length;
+            int probe = at;
+            while (probe < f.Text.Length && char.IsWhiteSpace(f.Text[probe])) probe++;
+            bool empty = probe < f.Text.Length && f.Text[probe] == ']';
+
+            f.Text = f.Text.Insert(at, f.NewLine + "        " + reference + (empty ? string.Empty : ","));
+            f.Notes.Add("Added " + reference + " to the references array");
+            return;
+        }
+
+        int brace = f.Text.IndexOf('{');
+        if (brace < 0)
+        {
+            f.Errors.Add("Missing opening brace");
+            return;
+        }
+
+        f.Text = f.Text.Insert(brace + 1,
+            f.NewLine + "    \"references\": [" +
+            f.NewLine + "        " + reference +
+            f.NewLine + "    ],");
+        f.Notes.Add("Added a references array with " + reference);
+    }
+
+    static bool IsAssemblyPatched(string text)
+    {
+        if (text.IndexOf("MarksMOD.Core", StringComparison.Ordinal) >= 0) return true;
+        string guid = MarksModCoreGuid();
+        return !string.IsNullOrEmpty(guid) && text.IndexOf(guid, StringComparison.Ordinal) >= 0;
+    }
+
+    static string MarksModCoreGuid()
+    {
+        try
+        {
+            string path = Path.Combine(BakeryToolPaths.MarksModDirectory, "Core", "MarksMOD.Core.asmdef.meta");
+            if (!File.Exists(path)) return null;
+            foreach (var line in File.ReadAllLines(path))
+            {
+                if (line.StartsWith("guid:", StringComparison.Ordinal)) return line.Substring(5).Trim();
+            }
+        }
+        catch { }
+        return null;
     }
 
     static void PatchConvertSH(BakeryLinuxPatchFile f)
@@ -185,7 +244,24 @@ public static class BakeryLinuxPatchRules
 
     static void PatchUpdater(BakeryLinuxPatchFile f)
     {
-        f.Replace("err = ExtractZIP(", "err = BakeryProcess.ExtractZIP(");
+        f.Replace("err = BakeryProcess.ExtractZIP(", "err = BakeryZip.Extract(", false);
+        if (f.Text.IndexOf("err = BakeryZip.Extract(", StringComparison.Ordinal) < 0)
+        {
+            f.Replace("err = ExtractZIP(", "err = BakeryZip.Extract(", true);
+        }
+
+        if (f.Text.IndexOf("BakeryUpdateHost.TryApply", StringComparison.Ordinal) < 0)
+        {
+            f.ReplaceLines(
+                "        var cachePath = Directory.GetCurrentDirectory() + \"/BakeryPatchCache\";\n" +
+                "\n" +
+                "        if (EditorUtility.DisplayDialog(\"Bakery\", \"Bakery patch was downloaded. Apply patch?\", \"Yes\", \"No\"))",
+                "        var cachePath = Directory.GetCurrentDirectory() + \"/BakeryPatchCache\";\n" +
+                "\n" +
+                "        if (BakeryUpdateHost.TryApply(cachePath, ftLightmaps.GetRuntimePath(), ftLightmaps.GetEditorPath())) return;\n" +
+                "\n" +
+                "        if (EditorUtility.DisplayDialog(\"Bakery\", \"Bakery patch was downloaded. Apply patch?\", \"Yes\", \"No\"))");
+        }
     }
 
     static void PatchBuildGraphics(BakeryLinuxPatchFile f)

@@ -114,6 +114,11 @@ public static class BakeryLinuxDiagnostics
         Add(list, "Bakery patches", patched ? BakeryCheckStatus.Ok : BakeryCheckStatus.Fail,
             patched ? "applied" : "click PATCH! in the wizard");
 
+        Add(list, "Bakery updater", BakeryUpdateHost.IsReady ? BakeryCheckStatus.Ok : BakeryCheckStatus.Warn,
+            BakeryUpdateHost.IsReady
+                ? "in-editor updates are patched before they are applied"
+                : "press PATCH! so the update hook loads");
+
         Add(list, "Unity graphics API", SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 ? BakeryCheckStatus.Warn : BakeryCheckStatus.Ok,
             SystemInfo.graphicsDeviceType.ToString());
 

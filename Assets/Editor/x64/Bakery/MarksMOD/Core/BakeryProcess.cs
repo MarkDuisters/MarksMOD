@@ -25,6 +25,8 @@ public static class BakeryProcess
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int StopProcess(IntPtr proc);
 
+    // Kept for installs patched by older MarksMOD versions. On Linux the updater goes through
+    // BakeryZip (managed) and BakeryUpdateHost, not through this export.
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern int ExtractZIP([MarshalAs(UnmanagedType.LPWStr)] string zipFilename, int skipInnerFolders, string onlyFolder, [MarshalAs(UnmanagedType.LPWStr)] string outPath);
 }
