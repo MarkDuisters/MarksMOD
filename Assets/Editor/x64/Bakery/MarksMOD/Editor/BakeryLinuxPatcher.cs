@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 
@@ -79,6 +80,33 @@ public static class BakeryLinuxPatcher
     static void RegisterUpdateHook()
     {
         BakeryUpdateHost.StagePatcher = PatchStagedTree;
+        BakeryUpdateHost.UpdateApplied = PublishUpdateBackups;
+    }
+
+    // Refreshes Native/backup~ with the pristine files captured while staging the update, so a
+    // later Restore Bakery restores the version that was actually installed. Older backups for
+    // the same target are removed so the latest backup is unambiguous.
+    static void PublishUpdateBackups(string stagedBackupDirectory)
+    {
+        if (string.IsNullOrEmpty(stagedBackupDirectory) || !Directory.Exists(stagedBackupDirectory)) return;
+
+        Directory.CreateDirectory(BackupDirectory);
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+
+        foreach (var name in Targets)
+        {
+            string[] backups = Directory.GetFiles(stagedBackupDirectory, name + ".*.bak");
+            if (backups.Length == 0) continue;
+            Array.Sort(backups, StringComparer.Ordinal);
+
+            string destination = Path.Combine(BackupDirectory, name + "." + stamp + ".bak");
+            File.Copy(backups[backups.Length - 1], destination, true);
+
+            foreach (var old in Directory.GetFiles(BackupDirectory, name + ".*.bak"))
+            {
+                if (!string.Equals(old, destination, StringComparison.Ordinal)) File.Delete(old);
+            }
+        }
     }
 
     // Patches a downloaded Bakery tree before it is merged into the project. Missing targets are
@@ -88,6 +116,7 @@ public static class BakeryLinuxPatcher
     {
         var errors = new List<string>();
         NormalizeAsmdefTemplate(scriptsDirectory);
+        NormalizeLegacyFixPosPtx(scriptsDirectory, errors.Add);
 
         foreach (var name in Targets)
         {
@@ -161,6 +190,96 @@ public static class BakeryLinuxPatcher
         }
     }
 
+    const string LegacyPtxCapital = "fixPos3DLegacy.ptx";
+    const string LegacyPtxLower = "fixPos3Dlegacy.ptx";
+
+    // Upstream 1.986 ships fixPos3Dlegacy.ptx (lowercase l) while its own ftraceRTX9.exe still
+    // requests fixPos3DLegacy.ptx. 1.985 and newer are canonicalised to the capital-L name that
+    // the binary opens; earlier versions keep the lowercase name. Any duplicate is removed so
+    // Unity does not warn about case-only collisions.
+    public static bool NormalizeLegacyFixPosPtx(string scriptsDirectory, Action<string> onError)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(scriptsDirectory)) return false;
+
+            string version = ReadBakeryVersion(scriptsDirectory);
+            if (string.IsNullOrEmpty(version)) return false;
+
+            bool capital = IsBakeryVersionAtLeast(version, 1, 985);
+            string expectedName = capital ? LegacyPtxCapital : LegacyPtxLower;
+            string otherName = capital ? LegacyPtxLower : LegacyPtxCapital;
+
+            string scripts = scriptsDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string folder = Path.GetDirectoryName(scripts);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return false;
+
+            string expected = Path.Combine(folder, expectedName);
+            string other = Path.Combine(folder, otherName);
+            bool hasExpected = File.Exists(expected);
+            bool hasOther = File.Exists(other);
+            if (!hasExpected && !hasOther) return false;
+
+            bool changed = false;
+            if (!hasExpected)
+            {
+                File.Move(other, expected);
+                changed = true;
+            }
+            else if (hasOther)
+            {
+                // Both spellings exist (usually an older 1.985 file plus the newer update):
+                // keep whichever copy was written last, under the canonical name.
+                if (File.GetLastWriteTimeUtc(other) > File.GetLastWriteTimeUtc(expected))
+                {
+                    File.Copy(other, expected, true);
+                }
+                File.Delete(other);
+                changed = true;
+            }
+
+            string expectedMeta = expected + ".meta";
+            string otherMeta = other + ".meta";
+            if (File.Exists(otherMeta))
+            {
+                if (!File.Exists(expectedMeta)) File.Move(otherMeta, expectedMeta);
+                else File.Delete(otherMeta);
+                changed = true;
+            }
+
+            return changed;
+        }
+        catch (Exception e)
+        {
+            if (onError != null) onError(LegacyPtxCapital + ": " + e.Message);
+            return false;
+        }
+    }
+
+    static string ReadBakeryVersion(string scriptsDirectory)
+    {
+        try
+        {
+            string path = Path.Combine(scriptsDirectory, "ftRenderLightmap.cs");
+            if (!File.Exists(path)) return null;
+            var match = Regex.Match(File.ReadAllText(path), @"Version\s+([0-9]+(?:\.[0-9]+)+)");
+            return match.Success ? match.Groups[1].Value : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    static bool IsBakeryVersionAtLeast(string version, int major, int minor)
+    {
+        var parts = version.Split('.');
+        int valueMajor = 0, valueMinor = 0;
+        if (parts.Length > 0) int.TryParse(parts[0], out valueMajor);
+        if (parts.Length > 1) int.TryParse(parts[1], out valueMinor);
+        return valueMajor > major || (valueMajor == major && valueMinor >= minor);
+    }
+
     public static PatchResult Apply()
     {
         return ApplyTo(ScriptsDirectory, BackupDirectory);
@@ -176,6 +295,7 @@ public static class BakeryLinuxPatcher
         }
 
         NormalizeAsmdefTemplate(scriptsDirectory);
+        if (NormalizeLegacyFixPosPtx(scriptsDirectory, result.Errors.Add)) result.Changed = true;
 
         var pending = new List<KeyValuePair<string, string>>();
 

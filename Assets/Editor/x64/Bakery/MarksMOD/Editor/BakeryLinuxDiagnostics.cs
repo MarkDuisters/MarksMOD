@@ -68,9 +68,12 @@ public static class BakeryLinuxDiagnostics
         string libs = BakeryToolPaths.LibrariesDirectory;
         string xatlasMissing;
         bool xatlasReady = BakeryXatlasBackendService.RequiredFilesExist(out xatlasMissing);
-        Add(list, "xatlas backend", xatlasReady && BakeryXatlasBackendService.IsActive
-            ? BakeryCheckStatus.Ok : BakeryCheckStatus.Fail,
-            BakeryXatlasBackendService.GetStatus());
+        bool xatlasActive = BakeryXatlasBackendService.IsActive;
+        Add(list, "xatlas backend",
+            xatlasActive ? BakeryCheckStatus.Ok : (xatlasReady ? BakeryCheckStatus.Warn : BakeryCheckStatus.Fail),
+            xatlasActive || !xatlasReady
+                ? BakeryXatlasBackendService.GetStatus()
+                : BakeryXatlasBackendService.GetStatus() + " (PATCH! activates it)");
         string bakeryXatlas = BakeryXatlasBackendService.BakeryXatlasDllPath;
         bool hasBakeryXatlas = File.Exists(bakeryXatlas);
         Add(list, "Bakery xatlas DLL", hasBakeryXatlas ? BakeryCheckStatus.Ok : BakeryCheckStatus.Fail,

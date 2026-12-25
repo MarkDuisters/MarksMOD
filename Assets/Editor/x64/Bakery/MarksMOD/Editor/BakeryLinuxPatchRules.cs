@@ -268,6 +268,8 @@ public static class BakeryLinuxPatchRules
     {
         RemoveBuildGraphicsXatlasFallbacks(f);
 
+        f.Replace("Debug.LogError(\"xatlas::AddMesh: unknown error\");", "Debug.LogError(\"xatlas::AddMesh: unknown error (err=\" + err + \", verts=\" + vertCount + \", indices=\" + indexCount + \", atlas=\" + atlas + \", holder=\" + holderObjs[bStart + i].name + \")\");", false);
+
         f.ReplaceLines(
             "            // Create additional lightmaps\n            AllocateAutoAtlas(atlasCount-1, lmgroup, data, atlasSizes);",
             "            // Create additional lightmaps\n            int generatedAtlasStart = autoAtlasGroups.Count;\n            AllocateAutoAtlas(atlasCount-1, lmgroup, data, atlasSizes);");

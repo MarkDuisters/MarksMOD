@@ -29,13 +29,13 @@ The `main` and `legacy-glibc` branches contain identical code; only the prebuilt
 
 1. Merge this repository's `Assets/` folder into your Unity project's `Assets/` folder. This adds the Linux plugin shims under `Assets/Plugins/x86_64` and places the add-on at `Assets/Editor/x64/Bakery/MarksMOD` when Bakery uses its default path. If Bakery is installed elsewhere, place the mentioned folders relative to the custom Bakery location instead.
 2. Open `Bakery > MarksMOD > Setup Wizard`.
-3. Click `PATCH!`. It checks the system requirements, runs Wine setup when the prefix is missing or incomplete, then patches Bakery. The patcher edits your installed Bakery files in place and stores pristine backups under `Assets/Editor/x64/Bakery/MarksMOD/Native/backup~`.
-4. Click `Activate xatlas` to install Bakery's xatlas proxy, then restart Unity.
+3. Click `PATCH!`. It checks the system requirements, runs Wine setup when the prefix is missing or incomplete, patches Bakery and activates Bakery's xatlas proxy. The patcher edits your installed Bakery files in place and stores pristine backups under `Assets/Editor/x64/Bakery/MarksMOD/Native/backup~`.
+4. Restart Unity.
 5. Use `Re-check` and `Test Bridge` to validate the setup.
 
 `Restore Bakery` fully removes MarksMOD: it restores the original Bakery files, removes the `MarksMOD` folder and the Linux plugin shims, stops the Wine host, and deletes the Bakery-owned Wine prefix. Downloaded `nvidia-libs`, other Wine prefixes, `/tmp` logs and your Bakery assets are kept. Custom prefixes outside the Bakery root are left in place.
 
-The current patcher version is 18 and targets seven Bakery files.
+The current patcher version is 19 and targets seven Bakery files.
 
 ## Tested scope
 
@@ -52,7 +52,7 @@ Validation covered:
 
 ## xatlas
 
-Bakery's xatlas backend runs Bakery's own `xatlasLib.dll` through the Wine host. The active `libxatlasLib.so` is the ABI proxy; there is no separate native xatlas build. The pack, unwrap, multi-atlas, explicit single-atlas and default regression tests all pass using Bakery's own implementation. The Wine path uses a persistent host with readiness pings, serialized startup and shutdown, and TCP_NODELAY for practical IPC throughput. Use `Activate xatlas` in the setup wizard if the proxy is not active, then restart Unity before baking because native plugins may already be loaded.
+Bakery's xatlas backend runs Bakery's own `xatlasLib.dll` through the Wine host. The active `libxatlasLib.so` is the ABI proxy; there is no separate native xatlas build. The pack, unwrap, multi-atlas, explicit single-atlas and default regression tests all pass using Bakery's own implementation. The Wine path uses a persistent host with readiness pings, serialized startup and shutdown, and TCP_NODELAY for practical IPC throughput. `PATCH!` activates the proxy automatically; restart Unity before baking because native plugins may already be loaded.
 
 Two-level LOD groups are tested. Very large meshes and the 32-bit index guard are not covered on this Unity version. Explicit groups intentionally produce one atlas; multi-atlas coverage uses implicit groups.
 

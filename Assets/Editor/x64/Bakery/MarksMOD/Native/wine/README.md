@@ -56,8 +56,8 @@ The prefix defaults to `${XDG_DATA_HOME:-$HOME/.local/share}/bakery/wineprefix`.
 
 - Open `Bakery > MarksMOD > Setup Wizard` manually; there is no automatic startup dialog.
 - **PATCH!** runs the requirements check, runs `bootstrap.sh` with a progress bar and cancel when
-  the Wine prefix is missing or incomplete, then patches the Bakery scripts.
-- **Activate xatlas** installs Bakery's xatlas proxy.
+  the Wine prefix is missing or incomplete, then patches the Bakery scripts and installs Bakery's
+  xatlas proxy.
 - **Restore Bakery** restores the patched files, removes the MarksMOD folder and the Linux plugin
   shims, stops the Wine host, and deletes the Bakery-owned Wine prefix. Downloaded `nvidia-libs`,
   other Wine prefixes and user Bakery assets are kept.
