@@ -169,8 +169,13 @@ public static class BakeryUpdateHost
 
         try
         {
-            MergeTree(stagedRuntime, runtimePath, backupRoot, entries);
-            MergeTree(stagedEditor, editorPath, backupRoot, entries);
+            int copied = 0;
+            copied += MergeTree(stagedRuntime, runtimePath, backupRoot, entries);
+            copied += MergeTree(stagedEditor, editorPath, backupRoot, entries);
+
+            if (copied == 0 && CountFiles(stagedRuntime) + CountFiles(stagedEditor) > 0)
+                throw new InvalidDataException("The downloaded patch contained no files that could be merged.");
+
             error = null;
             return true;
         }
@@ -182,12 +187,34 @@ public static class BakeryUpdateHost
         }
     }
 
-    static void MergeTree(string sourceRoot, string targetRoot, string backupRoot, List<MergeEntry> entries)
+    // ftLightmaps.GetRuntimePath()/GetEditorPath() end with a slash, so the trailing separator has
+    // to be stripped before the destination prefix check or every file is silently skipped.
+    static string TrimSeparators(string path)
     {
-        if (!Directory.Exists(sourceRoot) || string.IsNullOrEmpty(targetRoot)) return;
+        string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return trimmed.Length == 0 ? Path.DirectorySeparatorChar.ToString() : trimmed;
+    }
 
-        string fullSource = Path.GetFullPath(sourceRoot);
-        string fullTarget = Path.GetFullPath(targetRoot);
+    static int CountFiles(string directory)
+    {
+        if (!Directory.Exists(directory)) return 0;
+        try
+        {
+            return Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Length;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    static int MergeTree(string sourceRoot, string targetRoot, string backupRoot, List<MergeEntry> entries)
+    {
+        if (!Directory.Exists(sourceRoot) || string.IsNullOrEmpty(targetRoot)) return 0;
+
+        string fullSource = TrimSeparators(Path.GetFullPath(sourceRoot));
+        string fullTarget = TrimSeparators(Path.GetFullPath(targetRoot));
+        int copied = 0;
 
         foreach (var source in Directory.GetFiles(fullSource, "*", SearchOption.AllDirectories))
         {
@@ -215,7 +242,10 @@ public static class BakeryUpdateHost
 
             EnsureDirectory(Path.GetDirectoryName(destination));
             File.Copy(source, destination, true);
+            copied++;
         }
+
+        return copied;
     }
 
     static bool IsMeta(string relative)
