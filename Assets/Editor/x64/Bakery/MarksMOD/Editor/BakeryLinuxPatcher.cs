@@ -9,7 +9,7 @@ using UnityEngine;
 
 public static class BakeryLinuxPatcher
 {
-    public const int PatchVersion = 19;
+    public const int PatchVersion = 20;
 
     static readonly string[] Targets =
     {

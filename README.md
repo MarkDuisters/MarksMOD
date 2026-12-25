@@ -6,9 +6,9 @@ MarksMOD is a Linux/Wine compatibility layer for an existing Bakery installation
 
 ## Requirements
 
-- Unity Editor on Linux (tested with Unity 6000.3.22f1 and URP 17.3).
+- Unity Editor on Linux (tested with Unity 6000.3.31f1 and URP 17.3).
 - NVIDIA GPU and a driver that supports CUDA and OptiX.
-- Wine (tested with wine-11.19) and winetricks, installed through your distribution's package manager.
+- Wine (tested with wine-11.23) and winetricks, installed through your distribution's package manager.
 - glibc, libstdc++ and liblz4 compatible with the shipped plugin shims. `PATCH!` reports the exact glibc requirement of the binaries.
 - `/bin/bash`, `python3`, `flock`, `curl` or `wget`, and `tar` for the setup/probe scripts.
 - Bakery installed in your Unity project before merging MarksMOD. MarksMOD is tested with v1.985. A different Bakery version only produces a warning: every patch rule is checked against the installed sources before anything is changed, and sources that no longer match are refused instead of half-patched. In-editor updates use the same check. See the [MarksMOD README](https://github.com/MarkDuisters/MarksMOD?tab=readme-ov-file) for details.
@@ -35,7 +35,7 @@ The `main` and `legacy-glibc` branches contain identical code; only the prebuilt
 
 `Restore Bakery` fully removes MarksMOD: it restores the original Bakery files, removes the `MarksMOD` folder and the Linux plugin shims, stops the Wine host, and deletes the Bakery-owned Wine prefix. Downloaded `nvidia-libs`, other Wine prefixes, `/tmp` logs and your Bakery assets are kept. Custom prefixes outside the Bakery root are left in place.
 
-The current patcher version is 19 and targets seven Bakery files.
+The current patcher version is 20 and targets seven Bakery files.
 
 ## Tested scope
 
@@ -52,14 +52,14 @@ Validation covered:
 
 ## xatlas
 
-Bakery's xatlas backend runs Bakery's own `xatlasLib.dll` through the Wine host. The active `libxatlasLib.so` is the ABI proxy; there is no separate native xatlas build. The pack, unwrap, multi-atlas, explicit single-atlas and default regression tests all pass using Bakery's own implementation. The Wine path uses a persistent host with readiness pings, serialized startup and shutdown, and TCP_NODELAY for practical IPC throughput. `PATCH!` activates the proxy automatically; restart Unity before baking because native plugins may already be loaded.
+Bakery's xatlas backend runs Bakery's own `xatlasLib.dll` through the Wine host. The active `libxatlasLib.so` is the ABI proxy; there is no separate native xatlas build. The pack, unwrap, multi-atlas, explicit single-atlas and default regression tests all pass using Bakery's own implementation. The Wine path uses a persistent host with readiness pings, serialized startup and shutdown, TCP_NODELAY for practical IPC throughput, and automatic reconnects when the host closes an idle connection. `PATCH!` activates the proxy automatically; restart Unity before baking because native plugins may already be loaded.
 
 Two-level LOD groups are tested. Very large meshes and the 32-bit index guard are not covered on this Unity version. Explicit groups intentionally produce one atlas; multi-atlas coverage uses implicit groups.
 
 ## Known limitations
 
 - The `TEMP` environment variable must point to a path that contains only ASCII characters. Non-ASCII `TEMP` paths fail inside the vendor `uvGBufferGen` scene loader. Output paths may contain non-ASCII characters.
-- The in-editor Bakery updater works through MarksMOD: the downloaded patch is unzipped in managed code, patched in a staging cache, and only merged when every Linux patch rule still matches. An update that changes the patched Bakery files is refused with your current version left intact, so it needs a matching MarksMOD release instead.
+- The in-editor Bakery updater works through MarksMOD: the downloaded patch is unzipped in managed code, patched in a staging cache, and only merged when every Linux patch rule still matches. An update that changes the patched Bakery files is refused with your current version left intact, so it needs a matching MarksMOD release instead. After a successful update `Native/backup~` is refreshed with the newly installed pristine files so `Restore Bakery` restores the updated version, and the legacy `fixPos3DLegacy.ptx` casing is normalised for the installed Bakery version.
 - OptiX 5 and OptiX 6 denoiser selections are mapped to OptiX 7 on Linux because the legacy denoisers are not supported by the Wine bridge. OptiX 7, OIDN v1 and OIDN v2 run through their normal backends.
 - ECS, terrain, skinned meshes, APV and probe-SH directional mode have no test fixtures and are not claimed as supported.
 - The assembled-prefab example is not bakeable by design; bake prefab assets through Bakery's prefab workflow instead.
