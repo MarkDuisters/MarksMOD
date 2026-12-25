@@ -14,6 +14,10 @@ public static class BakeryUpdateHost
 
     public static StagePatchHandler StagePatcher;
 
+    public delegate void UpdateAppliedHandler(string stagedBackupDirectory);
+
+    public static UpdateAppliedHandler UpdateApplied;
+
     public static bool IsSupported
     {
         get { return Application.platform == RuntimePlatform.LinuxEditor; }
@@ -109,6 +113,15 @@ public static class BakeryUpdateHost
         {
             Refuse(cachePath, mergeError);
             return true;
+        }
+
+        try
+        {
+            if (UpdateApplied != null) UpdateApplied(Path.Combine(cachePath, "backup"));
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[Bakery MarksMOD] Could not refresh patch backups: " + e.Message);
         }
 
         CopyVersionMarkers();

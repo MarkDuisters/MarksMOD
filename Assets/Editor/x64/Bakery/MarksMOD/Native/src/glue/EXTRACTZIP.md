@@ -40,7 +40,10 @@ MarksMOD versions still compile. The glue export is unchanged and now unused.
 5. Otherwise the Wine host is stopped (it holds `frender.dll` mapped, and `bakery-compiled.zip`
    replaces that file), then the staged tree is merged over the project. Existing files are backed
    up into `BakeryPatchCache/merge-backup` and restored if a copy fails.
-6. Version markers (`*-dver.txt` → `*-cver.txt`), cache removal, `AssetDatabase.Refresh` and a
+6. The pristine files captured while staging are promoted into `Native/backup~` (replacing older
+   backups for the same targets), so a later `Restore Bakery` restores the version that was
+   installed, not the previous one.
+7. Version markers (`*-dver.txt` → `*-cver.txt`), cache removal, `AssetDatabase.Refresh` and a
    confirmation dialog follow. `MarksMOD/` is never overwritten by an update.
 
 `bakery-compiled.zip` is merged on purpose: it refreshes `frender.dll`, the OptiX payload and the
@@ -81,6 +84,13 @@ neighbouring entry such as `"BakeryAPV"`, which upstream changes between release
 `BakeryLinuxPatcher.NormalizeAsmdefTemplate` performs that copy during patching so Unity compiles the
 final asmdef (with our reference) on the first reload, and the template cannot overwrite the patch
 afterwards.
+
+`NormalizeLegacyFixPosPtx` handles Bakery's `fixPos3DLegacy.ptx` casing. Upstream 1.986 ships the
+file as `fixPos3Dlegacy.ptx` while its own `ftraceRTX9.exe` still opens `fixPos3DLegacy.ptx`; on a
+case-sensitive filesystem that leaves both files and Unity warns. Versions from 1.985 onward are
+canonicalised to the capital-L name, earlier versions to the lowercase name, the newer copy wins if
+both exist, and the sidecar `.meta` is moved or removed along with it. Runs on both the staged tree
+and the installed scripts.
 
 Bakery's own updater window keeps its title. The dialogs shown by the host use `Bakery / MarksMOD`,
 matching the rest of the mod's UI.
