@@ -123,17 +123,14 @@ public class BakeryMarksModWizard : EditorWindow
     {
         EditorGUILayout.LabelField("Bakery Linux setup wizard", EditorStyles.boldLabel);
         EditorGUILayout.HelpBox(
-            "PATCH! checks the system requirements, runs Wine setup when needed, then patches Bakery. " +
-            "Use Activate xatlas afterwards and restart Unity. Re-check verifies the result.",
+            "PATCH! checks the system requirements, runs Wine setup when needed, then patches Bakery " +
+            "and activates the xatlas proxy. Restart Unity afterwards. Re-check verifies the result.",
             MessageType.None);
 
-        EditorGUILayout.BeginHorizontal();
         using (new EditorGUI.DisabledScope(BakeryLinuxSetup.IsRunning))
         {
             if (GUILayout.Button("PATCH!")) PatchAll();
-            if (GUILayout.Button("Activate xatlas")) ActivateXatlas();
         }
-        EditorGUILayout.EndHorizontal();
         EditorGUILayout.HelpBox(
             "xatlas uses the xatlasLib.dll shipped with your Bakery installation " +
             "in its scripts/xatlas folder through the Wine host.", MessageType.None);
@@ -141,7 +138,7 @@ public class BakeryMarksModWizard : EditorWindow
         if (!xatlasActive)
         {
             EditorGUILayout.HelpBox(
-                "Bakery's xatlas proxy is not active. Use Activate xatlas, then restart Unity.",
+                "Bakery's xatlas proxy is not active yet. Press PATCH! to activate it, then restart Unity.",
                 MessageType.Warning);
         }
 
@@ -194,37 +191,48 @@ public class BakeryMarksModWizard : EditorWindow
         }
     }
 
-    static void ActivateXatlas()
+    static void PatchBakery()
     {
+        ApplyAndActivateXatlas("Bakery patched. Unity will recompile the scripts.");
+    }
+
+    static void ApplyAndActivateXatlas(string patchedMessage)
+    {
+        var result = BakeryLinuxPatcher.Apply();
+        if (!result.Success)
+        {
+            Report(result, patchedMessage);
+            return;
+        }
+
+        if (BakeryXatlasBackendService.IsActive)
+        {
+            Report(result, patchedMessage);
+            return;
+        }
+
         string error;
         if (BakeryXatlasBackendService.Activate(out error))
         {
-            EditorUtility.DisplayDialog(
-                "xatlas backend",
-                "Activated Bakery's built-in xatlas. Restart Unity before baking; native plugins may already be loaded.",
-                "OK");
-            RefreshIfOpen();
+            result.Messages.Add("Activated Bakery's built-in xatlas backend.");
+            Report(result, "Bakery patched and xatlas backend activated. Restart Unity before baking.");
         }
         else
         {
-            EditorUtility.DisplayDialog("xatlas backend", error, "OK");
+            result.Messages.Add("Bakery patched, but xatlas activation failed: " + error);
+            Report(result, "Bakery patched, but the xatlas backend could not be activated:\n\n" + error);
         }
-    }
-
-    static void PatchBakery()
-    {
-        Report(BakeryLinuxPatcher.Apply(), "Bakery patched. Unity will recompile the scripts.");
     }
 
     static void ReapplyPatches()
     {
-        if (BakeryLinuxPatcher.IsPatched)
+        if (BakeryLinuxPatcher.IsPatched && BakeryXatlasBackendService.IsActive)
         {
-            EditorUtility.DisplayDialog("Bakery / MarksMOD", "Bakery is already patched.", "OK");
+            EditorUtility.DisplayDialog("Bakery / MarksMOD", "Bakery is already patched and xatlas is active.", "OK");
             return;
         }
 
-        Report(BakeryLinuxPatcher.Apply(), "Bakery patched. Unity will recompile the scripts.");
+        ApplyAndActivateXatlas("Bakery patched. Unity will recompile the scripts.");
     }
 
     static void RestoreBakery()

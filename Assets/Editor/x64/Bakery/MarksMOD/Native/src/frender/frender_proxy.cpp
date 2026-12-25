@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -17,6 +18,10 @@ namespace {
 
 std::mutex g_lock;
 int g_socket = -1;
+std::chrono::steady_clock::time_point g_last_use = std::chrono::steady_clock::now();
+// The Wine host closes idle client connections after 60 seconds; reconnect before that happens
+// so the next command after a pause does not fail on a stale socket.
+const int IDLE_RECONNECT_SECONDS = 45;
 
 bool send_all(int s, const void* src, size_t len)
 {
@@ -68,10 +73,30 @@ int connect_host()
     return s;
 }
 
+bool exchange_host(int s, uint32_t cmd, const void* payload, uint32_t len, int32_t& status)
+{
+    BakeryIpcHeader header = { BAKERY_IPC_MAGIC, cmd, len };
+    int32_t result = -1;
+    if (!send_all(s, &header, sizeof(header)) ||
+        (len > 0 && !send_all(s, payload, len)) ||
+        !recv_all(s, &result, sizeof(result)))
+    {
+        return false;
+    }
+    status = result;
+    return true;
+}
+
 int call_host(uint32_t cmd, const void* payload, uint32_t len, int32_t* out)
 {
     std::lock_guard<std::mutex> guard(g_lock);
 
+    if (g_socket >= 0 &&
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_last_use).count() >= IDLE_RECONNECT_SECONDS)
+    {
+        close(g_socket);
+        g_socket = -1;
+    }
     if (g_socket < 0) g_socket = connect_host();
     if (g_socket < 0)
     {
@@ -79,19 +104,23 @@ int call_host(uint32_t cmd, const void* payload, uint32_t len, int32_t* out)
         return -1;
     }
 
-    BakeryIpcHeader header = { BAKERY_IPC_MAGIC, cmd, len };
     int32_t status = -1;
-
-    if (!send_all(g_socket, &header, sizeof(header)) ||
-        (len > 0 && !send_all(g_socket, payload, len)) ||
-        !recv_all(g_socket, &status, sizeof(status)))
+    if (!exchange_host(g_socket, cmd, payload, len, status))
     {
         close(g_socket);
         g_socket = -1;
-        return -1;
+        g_socket = connect_host();
+        if (g_socket < 0) return -1;
+        if (!exchange_host(g_socket, cmd, payload, len, status))
+        {
+            close(g_socket);
+            g_socket = -1;
+            return -1;
+        }
     }
 
     if (out) *out = status;
+    g_last_use = std::chrono::steady_clock::now();
     return 0;
 }
 

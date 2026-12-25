@@ -26,7 +26,11 @@
 namespace {
 std::mutex g_lock;
 int g_socket = -1;
+std::chrono::steady_clock::time_point g_last_use = std::chrono::steady_clock::now();
 const uint32_t MAX_FRAME = 512u * 1024u * 1024u;
+// The Wine host closes idle client connections after 60 seconds; reconnect before that happens
+// so the next command after a pause does not fail on a stale socket.
+const int IDLE_RECONNECT_SECONDS = 45;
 
 bool io_all(int s, void* data, size_t len, bool write)
 {
@@ -87,21 +91,54 @@ int connect_host()
     return -1;
 }
 
+bool exchange(int s, uint32_t cmd, const std::vector<uint8_t>& data, int32_t& status, uint32_t& len)
+{
+    BakeryIpcHeader h = {BAKERY_IPC_MAGIC, cmd, (uint32_t)data.size()};
+    if (!io_all(s, &h, sizeof(h), true)) return false;
+    if (!data.empty() && !io_all(s, (void*)data.data(), data.size(), true)) return false;
+    if (!io_all(s, &status, sizeof(status), false)) return false;
+    if (!io_all(s, &len, sizeof(len), false)) return false;
+    return len <= MAX_FRAME;
+}
+
 int call(uint32_t cmd, const bakery_ipc::Writer& request, std::vector<uint8_t>& response)
 {
     std::lock_guard<std::mutex> guard(g_lock);
     if (ipc_logging()) std::fprintf(stderr, "xatlas_wine ipc -> %s (%u)\n", bakery_ipc::command_name(cmd), cmd);
+    if (request.data.size() > MAX_FRAME) return -1;
+
+    if (g_socket >= 0 &&
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_last_use).count() >= IDLE_RECONNECT_SECONDS)
+    {
+        close(g_socket);
+        g_socket = -1;
+    }
     if (g_socket < 0) g_socket = connect_host();
     if (g_socket < 0) return -1;
-    BakeryIpcHeader h = {BAKERY_IPC_MAGIC, cmd, (uint32_t)request.data.size()};
+
     int32_t status = -1; uint32_t len = 0;
-    if (request.data.size() > MAX_FRAME || !io_all(g_socket, &h, sizeof(h), true) ||
-        !io_all(g_socket, (void*)request.data.data(), request.data.size(), true) ||
-        !io_all(g_socket, &status, sizeof(status), false) || !io_all(g_socket, &len, sizeof(len), false) || len > MAX_FRAME) {
-        close(g_socket); g_socket = -1; return -1;
+    if (!exchange(g_socket, cmd, request.data, status, len))
+    {
+        close(g_socket);
+        g_socket = -1;
+        g_socket = connect_host();
+        if (g_socket < 0) return -1;
+        status = -1; len = 0;
+        if (!exchange(g_socket, cmd, request.data, status, len))
+        {
+            close(g_socket);
+            g_socket = -1;
+            return -1;
+        }
     }
     response.resize(len);
-    if (len && !io_all(g_socket, response.data(), len, false)) { close(g_socket); g_socket = -1; return -1; }
+    if (len && !io_all(g_socket, response.data(), len, false))
+    {
+        close(g_socket);
+        g_socket = -1;
+        return -1;
+    }
+    g_last_use = std::chrono::steady_clock::now();
     return status;
 }
 

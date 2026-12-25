@@ -152,8 +152,8 @@ resolving logical names against `BAKERY_TOOLS_DIR` with `BAKERY_TOOL_EXT`. See `
 After replacing a `.so` file, restart Unity before baking because native plugins may already be loaded.
 
 Start setup manually from `Bakery > MarksMOD > Setup Wizard` (per-component OK/WARN/FAIL); there is
-no automatic startup dialog. Use **PATCH!** (requirements check, setup when needed, then patch),
-then **Activate xatlas** in the wizard. Setup completion is the
+no automatic startup dialog. Use **PATCH!** (requirements check, setup when needed, patching and
+xatlas proxy activation). Setup completion is the
 `$BAKERY_WINEPREFIX/.bakery-setup-ok` sentinel. If setup is incomplete, the editor logs a one-time
 warning pointing at the wizard.
 
