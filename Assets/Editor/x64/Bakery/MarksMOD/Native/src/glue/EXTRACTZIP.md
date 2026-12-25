@@ -95,7 +95,7 @@ and the installed scripts.
 Bakery's own updater window keeps its title. The dialogs shown by the host use `Bakery / MarksMOD`,
 matching the rest of the mod's UI.
 
-`PatchVersion` is now 19, and `PatchUpdater` first migrates a v18 install
+`PatchVersion` is now 20, and `PatchUpdater` first migrates a v18 install
 (`BakeryProcess.ExtractZIP` → `BakeryZip.Extract`) before falling back to the pristine
 `ExtractZIP(` anchor. `IsFilePatched` for `ftUpdater.cs` requires both `BakeryZip.Extract` and
 `BakeryUpdateHost.TryApply`, so an older patched install is re-patched on the next wizard run.

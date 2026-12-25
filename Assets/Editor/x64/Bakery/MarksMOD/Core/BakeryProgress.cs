@@ -67,6 +67,11 @@ public static class BakeryProgress
         lastHeader = header;
         lastMessage = msg;
         lastPercent = Mathf.Clamp01(percent);
+        if (!shown)
+        {
+            cancelled = false;
+            cancelRequested = false;
+        }
         shown = true;
         ShowCount++;
 
@@ -107,6 +112,7 @@ public static class BakeryProgress
 #endif
         shown = false;
         cancelled = false;
+        cancelRequested = false;
     }
 }
 #endif
