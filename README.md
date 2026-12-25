@@ -1,6 +1,6 @@
 # MarksMOD - Bakery Linux compatibility layer
 
-Version: 1.1.0
+Version: 1.1.6
 
 MarksMOD is a Linux/Wine compatibility layer for an existing Bakery installation. It does not contain Bakery or any of its files.
 
